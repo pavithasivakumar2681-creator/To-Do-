@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<title>My To-Do</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Pacifico&family=Quicksand:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --matcha: #7b9a78;
+  --cream: #f8eace;
+  --sage: #44624a;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  height: 100vh;
+  background: #e6e6e6;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- APP CANVAS ---------- */
+.app-frame {
+  width: 1440px;
+  height: 1024px;
+  background: var(--matcha);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ---------- MAIN APP ---------- */
+.app {
+  width: 1100px;
+  height: 600px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: 0.6s ease;
+  transform: scale(1.08);
+}
+
+/* ---------- TODO AREA ---------- */
+.todo {
+  width: 420px;
+  color: var(--cream);
+  transition: transform 0.6s ease;
+}
+
+.app.active .todo {
+  transform: translateX(-220px);
+}
+
+.todo h1 {
+  font-family: "Pacifico", cursive;
+  font-size: 48px;
+  margin-bottom: 24px;
+  font-weight: normal;
+}
+
+/* ---------- INPUT ---------- */
+.add-task {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.add-task input {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid rgba(250,247,242,0.6);
+  padding: 8px 4px;
+  color: var(--cream);
+  font-family: "Quicksand", sans-serif;
+  font-size: 16px;
+  outline: none;
+}
+
+.add-task input::placeholder {
+  color: rgba(250,247,242,0.7);
+}
+
+.add-task button {
+  background: var(--sage);
+  border: none;
+  border-radius: 20px;
+  padding: 8px 16px;
+  color: var(--cream);
+  font-family: "Quicksand", sans-serif;
+  cursor: pointer;
+}
+
+/* ---------- TASK LIST ---------- */
+ul {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+li {
+  font-family: "Quicksand", sans-serif;
+  font-size: 18px;
+  margin-bottom: 16px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: opacity 0.3s, transform 0.4s;
+}
+
+li.completed {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+
+/* New: Hover state for deletion */
+li.completed:hover {
+  color: #ffbaba;
+}
+
+/* New: Fade out animation class */
+.fade-out {
+  opacity: 0 !important;
+  transform: translateX(20px);
+}
+
+.time {
+  font-size: 14px;
+  opacity: 0.8;
+}
+
+/* ---------- TIMER ---------- */
+.timer {
+  position: absolute;
+  right: 0;
+  width: 420px;
+  height: 420px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+
+.app.active .timer {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.circle {
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  background: conic-gradient(var(--sage) 0deg, rgba(250,247,242,0.25) 0deg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer; /* New: Indicate clickability */
+  transition: opacity 0.3s ease, transform 0.1s;
+}
+
+.circle:active {
+  transform: scale(0.98);
+}
+
+.inner {
+  width: 248px;
+  height: 248px;
+  border-radius: 50%;
+  background: var(--matcha);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: "Quicksand", sans-serif;
+  font-size: 40px;
+  color: var(--cream);
+}
+</style>
+</head>
+
+<body>
+
+<div class="app-frame">
+  <div class="app" id="app">
+
+    <div class="todo">
+      <h1>to-do</h1>
+
+      <div class="add-task">
+        <input id="taskName" placeholder="task name" />
+        <input id="taskTime" type="number" placeholder="min" />
+        <button id="addBtn">Add</button>
+      </div>
+
+      <ul id="taskList"></ul>
+    </div>
+
+    <div class="timer">
+      <div class="circle" id="circle">
+        <div class="inner" id="timeDisplay">00:00</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const app = document.getElementById("app");
+const list = document.getElementById("taskList");
+const addBtn = document.getElementById("addBtn");
+const nameInput = document.getElementById("taskName");
+const timeInput = document.getElementById("taskTime");
+const timeDisplay = document.getElementById("timeDisplay");
+const circle = document.getElementById("circle");
+
+let timer;
+let totalTime;
+let remaining;
+let activeTask = null;
+let isPaused = false; // New: track pause state
+
+addBtn.onclick = () => {
+  if (!nameInput.value || !timeInput.value) return;
+
+  const li = document.createElement("li");
+  li.dataset.time = timeInput.value;
+  li.innerHTML = `
+    <span>${nameInput.value}</span>
+    <span class="time">${timeInput.value} min</span>
+  `;
+
+  li.onclick = () => handleTask(li);
+  list.appendChild(li);
+
+  nameInput.value = "";
+  timeInput.value = "";
+};
+
+// New: Circle click logic to toggle Pause/Resume
+circle.onclick = () => {
+  if (!activeTask) return;
+
+  if (!isPaused) {
+    // Pause it
+    isPaused = true;
+    clearInterval(timer);
+    circle.style.opacity = "0.7";
+  } else {
+    // Resume it
+    isPaused = false;
+    circle.style.opacity = "1";
+    startTimer(remaining / 60, true); // Resume using current remaining time
+  }
+};
+
+function handleTask(task) {
+  // NEW: If task is completed, click to delete
+  if (task.classList.contains("completed")) {
+    task.classList.add("fade-out");
+    setTimeout(() => {
+      task.remove();
+    }, 400);
+    return;
+  }
+
+  // If clicking active task, mark as done
+  if (activeTask === task) {
+    task.classList.add("completed");
+    stopTimer();
+    return;
+  }
+
+  activeTask = task;
+  app.classList.add("active");
+  startTimer(task.dataset.time);
+}
+
+function startTimer(minutes, resuming = false) {
+  clearInterval(timer);
+  
+  if (!resuming) {
+    totalTime = minutes * 60;
+    remaining = totalTime;
+    isPaused = false;
+    circle.style.opacity = "1";
+  }
+  
+  update();
+
+  timer = setInterval(() => {
+    remaining--;
+    update();
+    
+    if (remaining <= 0) {
+      clearInterval(timer);
+      if (activeTask) {
+        activeTask.classList.add("completed");
+      }
+      stopTimer();
+    }
+  }, 1000);
+}
+
+function stopTimer() {
+  clearInterval(timer);
+  app.classList.remove("active");
+  activeTask = null;
+  isPaused = false;
+  playCalmSound();
+}
+
+function update() {
+  const m = String(Math.floor(remaining / 60)).padStart(2,"0");
+  const s = String(remaining % 60).padStart(2,"0");
+  timeDisplay.textContent = `${m}:${s}`;
+
+  const progress = ((totalTime - remaining) / totalTime) * 360;
+  circle.style.background =
+    `conic-gradient(var(--sage) ${progress}deg, rgba(250,247,242,0.25) 0deg)`;
+}
+
+function playCalmSound() {
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const oscillator = ctx.createOscillator();
+  const gain = ctx.createGain();
+
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(440, ctx.currentTime);
+  oscillator.frequency.exponentialRampToValueAtTime(660, ctx.currentTime + 1.2);
+
+  gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.15, ctx.currentTime + 0.1);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 1.5);
+
+  oscillator.connect(gain);
+  gain.connect(ctx.destination);
+
+  oscillator.start();
+  oscillator.stop(ctx.currentTime + 1.6);
+}
+
+</script>
+
+</body>
+</html>
